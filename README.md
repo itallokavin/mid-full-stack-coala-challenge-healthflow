@@ -1,127 +1,122 @@
-### **Desafio Técnico: Dev Full Stack Pleno (Coala Saúde)**
+Itallo Kavin | Data de Finalização (17-11-2025)
 
-**Introdução**
+## Descrição
 
-Olá! Bem-vindo(a) ao nosso desafio técnico. Este projeto foi desenhado para simular um problema real e nos dará uma ótima visão sobre suas habilidades técnicas, sua forma de resolver problemas e suas decisões de arquitetura.
+Olá, equipe Coala Saúde!
 
-O desafio consiste em construir o MVP (Produto Mínimo Viável) de um sistema que chamaremos de **"HealthFlow"**, uma plataforma para orquestrar o processamento e laudo de exames de imagem médica.
+Este Pull Request contém a implementação completa do MVP "HealthFlow", conforme os requisitos do desafio técnico. O projeto está estruturado com o Backend em NestJS e o Frontend em Next.js.
 
-*   **Prazo:** O desafio começa no dia **12 de novembro** e a entrega final deve ser feita até o final do dia **19 de novembro**.
-*   **Entrega:** Ao finalizar, abra um Pull Request no repositório. No corpo do PR, você encontrará um template com seções a serem preenchidas sobre suas decisões de arquitetura e instruções de como rodar o projeto.
+Foram implementados todos os fluxos de usuário (Atendente e Médico), o sistema de autenticação e autorização, e o processamento assíncrono com RabbitMQ.
 
-**Contexto do Problema**
+## Decisões Técnicas e Trade-offs
 
-Em nossa clínica, exames de imagem passam por um fluxo: são cadastrados por um atendente, processados por um sistema automatizado e, finalmente, laudados por um médico. O HealthFlow irá gerenciar este ciclo de vida completo.
+    Durante o desenvolvimento, fiz algumas escolhas técnicas para priorizar a entrega da lógica de negócio dentro do prazo, mantendo a consciência de como essas soluções evoluiriam em um ambiente de produção:
 
----
+    ## Banco de Dados (SQLite):
 
-### **Definição de Papéis (Roles) e Fluxos**
+        Decisão: Optei pelo SQLite para este desafio.
 
-O sistema terá dois tipos de usuários:
+        Trade-off: Acelera drasticamente a configuração e o setup local (zero-config), permitindo focar mais tempo na lógica de negócio e nos fluxos assíncronos.
 
-1.  **ATTENDANT (Atendente):**
-    *   **Responsabilidade:** Fazer a interface entre o mundo físico/digital e a plataforma, cadastrando novos exames.
-    *   **Fluxo:** Acessa uma dashboard que exibe **todos os exames** do sistema para que possa acompanhar o progresso de tudo que foi cadastrado. Sua principal ação é o **upload de novos exames**.
+        Evolução: Em um ambiente de produção, a migração para um banco de dados mais robusto e escalável, como PostgreSQL ou MySQL, seria o próximo passo natural.
 
-2.  **DOCTOR (Médico):**
-    *   **Responsabilidade:** Analisar os exames que foram processados com sucesso e emitir um laudo técnico.
-    *   **Fluxo:** Acessa uma dashboard focada em sua "fila de trabalho", que exibe apenas exames com status `DONE`. Ele seleciona um exame, **escreve um laudo** e, ao submetê-lo, o status do exame muda para `REPORTED`, finalizando o processo.
+    ## Atualização de Status (Polling):
 
----
+        Decisão: A dashboard do Atendente utiliza short polling (uma requisição GET /exams a cada 3 segundos) para exibir as mudanças de status dos exames.
 
-### **Requisitos do Backend (NestJS)**
+        Trade-off: É uma solução simples e eficaz para demonstrar a reatividade da interface em um MVP.
 
-#### **Milestone 1: Estrutura, Autenticação e Modelagem**
+        Evolução: Para uma solução mais robusta e eficiente em larga escala, eu implementaria WebSockets (utilizando o Gateway do NestJS, por exemplo). Isso permitiria ao backend notificar o frontend em tempo real sobre mudanças de status, eliminando a carga desnecessária de requisições contínuas.
 
-1.  **Modelagem de Dados (Prisma):**
-    *  Crie a tabela de `User`;
-    *  Crie a tabela `MedicalExam`.
+    ## Armazenamento de Arquivos (Local):
 
-2.  **Módulo de Usuários e Autenticação:**
-    *   **Criação de Usuários:** Endpoint público para criar contas de `ATTENDANT` ou `DOCTOR`.
-    *   **Login:** Endpoint de login que retorna um token JWT com `id`, `email` e `role`.
+        Decisão: Os arquivos de exame (simulados no upload) estão sendo salvos em um diretório local (/files) no servidor backend.
 
-3.  **Authentication e Authorization Guards (NestJS):**
-    *   Você deve implementar e utilizar guards para proteger os endpoints.
-    *   **`JwtAuthGuard`:** Valida o token JWT em rotas protegidas.
-    *   **`RolesGuard`:** Verifica o `role` do usuário para garantir a permissão de acesso.
+        Trade-off: Simplifica o ambiente de desenvolvimento e remove a necessidade de configurar credenciais de serviços de nuvem.
 
-#### **Milestone 2: O Fluxo de Upload e Processamento (Attendant e Sistema)**
+        Evolução: Em produção, esta abordagem não é escalável nem resiliente. O ideal seria desacoplar o armazenamento, utilizando um serviço de object storage como Amazon S3, Google Cloud Storage ou Azure Blob Storage, que oferece maior durabilidade e escalabilidade.
 
-1.  **Upload e Enfileiramento (MedicalExam):**
-    *   A lógica na service para criar um exame deve salvá-lo com status `PENDING` e, em seguida, publicar uma mensagem na fila do RabbitMQ `exam_processing_queue` com o `examId`.
+## URL de Deploy
+    
+    https://challenge-frontend-kohl.vercel.app/login
 
-2.  **Consumidor e Processamento Simulado:**
-    *   O `ExamConsumer` escuta a fila. Ao receber uma mensagem:
-    *   a. Muda o status para `PROCESSING`.
-    *   b. Simula um processamento com `setTimeout` de duração **aleatória**.
-    *   c. Usa `Math.random()` para simular o resultado:
-        *   **Sucesso:** Muda o status para `DONE` e salva um texto em `processingResult`.
-        *   **Falha:** Muda o status para `ERROR` e salva uma mensagem de erro em `processingResult`.
+## Como executar o projeto localmente
 
-#### **Milestone 3: O Fluxo de Laudo do Médico (Doctor)**
+    ## Backend
 
-Esta etapa foca na principal interação do médico com o sistema: a submissão de laudos.
+        # 1. Navegue até a pasta do backend
 
-1.  **Lógica de Submissão de Laudo:**
-    *   Na service, crie um método para adicionar um laudo a um exame (ex: `createReport`).
-    *   Este método deve conter a seguinte lógica de negócio:
-        *   a. Encontrar o exame pelo `id`.
-        *   b. **Validar o Status:** Verificar se o status atual do exame é `DONE`. Um laudo só pode ser adicionado a um exame processado com sucesso. Se o status for diferente, deve retornar um erro apropriado (ex: `BadRequestException`).
-        *   c. **Atualizar o Exame:** Se a validação passar, o método deve:
-            *   Salvar o texto do laudo no campo `report`.
-            *   Mudar o status do exame de `DONE` para `REPORTED`.
-        *   d. Salvar as alterações no banco de dados.
+            cd challenge-backend
 
-2.  **Validação de Dados:**
-    *   Crie um DTO (Data Transfer Object), como `CreateReportDto`, para validar o corpo da requisição, garantindo que o campo do laudo (`report`) não esteja vazio.
+        # 2. Instale as dependências
 
----
+            npm install
 
-### **Endpoints da API e Permissões**
+        # 3. Inicie o container do RabbitMQ
 
-| Verbo | Rota                    | Responsabilidade                                   | Acesso                                 |
-| :---- | :---------------------- | :------------------------------------------------- | :------------------------------------- |
-| `POST`  | `/auth/login`           | Autenticar qualquer usuário.                       | Público                                |
-| `POST`  | `/users`                | Registrar novos usuários.                          | Público (para fins de teste)           |
-| `POST`  | `/exams/upload`         | Criar um novo exame.                               | `ATTENDANT` (protegido por `JwtAuthGuard` e `RolesGuard`) |
-| `POST`  | `/exams/:id/report`     | Submeter o laudo de um exame.                      | `DOCTOR` (protegido por `JwtAuthGuard` e `RolesGuard`)  |
-| `GET`   | `/exams`                | Listar exames com base no `role` do usuário.       | `ATTENDANT`, `DOCTOR` (protegido por `JwtAuthGuard`) |
+            docker-compose up -d
 
-**Regra para `GET /exams`:** A lógica dentro do serviço deve verificar o `role` do usuário autenticado:
-*   Se for `ATTENDANT`, retorna **todos** os exames.
-*   Se for `DOCTOR`, retorna apenas exames com status `DONE`.
+        # 4. Crie as variáveis de ambiente no arquivo .env
+            Example:
+            
+            DATABASE_URL='file:./dev.db'
+            JWT_SECRET=54564sada16a54sdasa65
+            JWT_EXPIRES_IN=1d
+            FRONTEND_URL=http://localhost:3005
 
----
+        # 5. Aplique as migrações do Prisma para criar o banco SQLite
+       
+            npx prisma generate
+            npx prisma migrate deploy
 
-### **Requisitos da Interface (Frontend - Next.js)**
+        # 6. Inicie a aplicação backend
+            npm run start
+    
+    ## FrontEnd
+        
+        # 1. Navegue até a pasta do frontend
+            cd challenge-frontend
 
-1.  **Página de Login:**
-    *   Formulário de login que armazena o token e redireciona para a dashboard correta.
+        # 2. Instale as dependências
+            npm install
 
-2.  **Tela do ATTENDANT:**
-    *   Dashboard com um botão para **upload de novos exames**.
-    *   Uma visualização de **todos os exames** e seus status, com atualização automática (polling).
+        # 3.Crie as variáriveis de ambiente no arquivo .env
+            
+            NEXT_PUBLIC_API_URL=http://localhost:3000
+            NEXT_PUBLIC_POLLING_INTERVAL=3000
 
-3.  **Tela do DOCTOR:**
-    *   Dashboard que exibe uma lista de exames com status `DONE` (sua fila de trabalho).
-    *   Ao interagir com um exame, deve ser possível **adicionar o laudo** através de um campo de texto e um botão de submissão, que consumirá o endpoint `POST /exams/:id/report`.
-    *   Após submeter o laudo com sucesso, o exame deve desaparecer da lista principal.
+        # 4. Realize o build da aplicação
+        
+            npm run build
 
----
+        # 5. Inicie a aplicação frontend
+            
+            npm start
+    
+    ## Logins:
 
-### **Bônus (Diferenciais)**
+        email: atendente@gmail.com
+        password: 123456
 
-*   **Observabilidade:** Adicione um interceptor no NestJS para logar os detalhes de todas as requisições recebidas.
-*   **Tratamento de Dead Letter Queue (DLQ):** Configure uma DLQ no RabbitMQ para capturar mensagens que falharam no processamento por erros inesperados. Explique no seu PR como e por que você fez isso.
+        email: doctor@gmail.com
+        password: 123456
 
-### **Critérios de Avaliação**
 
-*   **Arquitetura e Boas Práticas:** Qualidade da estrutura no backend (módulos, services, SOLID) e no frontend.
-*   **Lógica de Negócio e Fluxo de Dados:** Correta implementação dos fluxos assíncronos e das regras de permissão e validação de status.
-*   **Qualidade do Código:** Código limpo, legível e consistente.
-*   **Proficiência com o Stack:** Uso eficaz de NestJS, Guards, RabbitMQ, Next.js, Prisma, React, MUI.
-*   **Comunicação:** Clareza nas explicações fornecidas no template do Pull Request.
+## Comentários Adicionais ou implementação dos requisitos bonus
 
-Após a entrega, o seu projeto será avaliado pela nossa equipe e, posteriormente, entraremos em contato para agendar uma nova reunião junto à nossa equipe caso você siga em nosso processo seletivo.
-Boa sorte!
+    Bônus Implementado:
+
+        Observabilidade (Logging Interceptor): Foi implementado um interceptor global no NestJS (LoggingInterceptor) que registra os detalhes de todas as requisições HTTP (método, URL, status code e tempo de resposta) no console. Em produção, este interceptor seria a base para enviar dados estruturados para uma plataforma de observabilidade (como ELK Stack, Datadog ou New Relic).
+
+    Bônus Não Implementado:
+
+        Dead Letter Queue (DLQ): Optei por focar na implementação correta do fluxo principal ("happy path" e a simulação de erro ERROR) dentro do prazo. A configuração da DLQ seria o próximo passo para aumentar a resiliência do processamento assíncrono, permitindo que mensagens com falha persistente (erros inesperados) sejam tratadas separadamente sem bloquear a fila principal.
+
+    Obrigado pela oportunidade. Fico à disposição para discutir o projeto!
+
+    Checklist
+
+    - [x] O código segue as diretrizes e padrões de estilo do projeto.
+    - [x] Eu revisei o código e verifiquei a presença de bugs ou problemas.
+    - [x] Eu verifiquei que todas as funcionalidades estão funcionando como esperado.
+    - [x] Eu realizei o deploy da aplicação para um ambiente de produção.
